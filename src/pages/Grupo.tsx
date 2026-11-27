@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
+import { useApp } from '../lib/appState'
 import { Loading, Modal, NumInput, useToast } from '../components/ui'
 import {
   type DeptNota, type Estado, type Grupo, type GrupoNovo, type Linha,
@@ -32,6 +33,7 @@ export default function GrupoFicha() {
   const nav = useNavigate()
   const toast = useToast()
   const { canWrite, email } = useAuth()
+  const { hotels, setHotelId } = useApp()
   const podeEscrever = canWrite('FO')
 
   const [grupo, setGrupo] = useState<Grupo | null>(null)
@@ -218,10 +220,31 @@ export default function GrupoFicha() {
     if (editar.chegada && editar.saida && editar.saida <= editar.chegada) {
       toast('A saída tem de ser depois da chegada', 'erro'); return
     }
+    /*
+     * Mudar de hotel.
+     *
+     * Tudo o que é do grupo (noites, tarifas, notas, rooming list, imagens)
+     * está preso ao grupo e não ao hotel, por isso basta mudar o hotel_id e
+     * vai tudo junto. Pede-se confirmação porque o grupo desaparece da lista
+     * do hotel de onde sai — e quem lá estiver a contar com ele não o vê mais.
+     */
+    const destino = editar.hotel_id && editar.hotel_id !== grupo.hotel_id
+      ? hotels.find(h => h.id === editar.hotel_id) ?? null
+      : null
+    if (destino && !confirm(
+      `Passar o grupo ${grupo.nome} para o ${destino.name}? ` +
+      'Leva consigo as noites, as tarifas, as notas, a rooming list e as imagens.',
+    )) return
     setAGuardar(true)
     try {
       await guardarGrupo(grupo.id, editar, email)
       setEditar(null)
+      if (destino) {
+        // a app passa para o hotel de destino, para a cor, a lista de grupos e
+        // o «‹ Grupos» baterem certo com o sítio onde o grupo agora está
+        setHotelId(destino.id)
+        toast(`${grupo.nome} passou para o ${destino.name}`)
+      }
       await carregar()
     } catch (e) {
       toast(mensagemDeErro(e), 'erro')
@@ -298,8 +321,11 @@ export default function GrupoFicha() {
             {est && <span className={`chip ${est.tom}`}>{est.label}</span>}
           </div>
           <p className="mt-0.5 text-sm text-slate-500">
-            {[grupo.codigo, grupo.organizador && `Organizador: ${grupo.organizador}`]
-              .filter(Boolean).join(' · ') || 'sem código'}
+            {[
+              hotels.find(h => h.id === grupo.hotel_id)?.name,
+              grupo.codigo ?? 'sem código',
+              grupo.organizador && `Organizador: ${grupo.organizador}`,
+            ].filter(Boolean).join(' · ')}
           </p>
         </div>
         {podeEscrever && (
@@ -309,6 +335,7 @@ export default function GrupoFicha() {
               {ESTADOS.map(e => <option key={e.id} value={e.id}>{e.label}</option>)}
             </select>
             <button className="btn-ghost" onClick={() => setEditar({
+              hotel_id: grupo.hotel_id,
               nome: grupo.nome, codigo: grupo.codigo, organizador: grupo.organizador,
               tour_leader: grupo.tour_leader, telefone: grupo.telefone, email: grupo.email,
               lider_telefone: grupo.lider_telefone, lider_email: grupo.lider_email,
@@ -778,6 +805,27 @@ export default function GrupoFicha() {
       <Modal open={!!editar} onClose={() => setEditar(null)} title="Editar grupo" wide>
         {editar && (
           <div className="space-y-3">
+            <div>
+              <label className="label">Hotel</label>
+              <select className="input" value={editar.hotel_id ?? grupo.hotel_id}
+                      onChange={e => setEditar({ ...editar, hotel_id: e.target.value })}>
+                {/* o hotel atual pode estar inativo e não vir na lista */}
+                {!hotels.some(h => h.id === grupo.hotel_id) && (
+                  <option value={grupo.hotel_id}>(hotel atual)</option>
+                )}
+                {hotels.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
+              </select>
+              {editar.hotel_id && editar.hotel_id !== grupo.hotel_id && (
+                <p className="mt-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  O grupo passa inteiro para o{' '}
+                  {hotels.find(h => h.id === editar.hotel_id)?.name}: noites, tarifas,
+                  notas, rooming list e imagens. Confirma depois se as tipologias e as
+                  tarifas fazem sentido lá
+                  {quartos.length > 0 && ', e a rooming list, que tem números de quarto do hotel de origem'}.
+                </p>
+              )}
+            </div>
+
             <div className="grid gap-3 sm:grid-cols-2">
               <Campo rotulo="Nome" valor={editar.nome ?? ''}
                      ao={v => setEditar({ ...editar, nome: v })} />
