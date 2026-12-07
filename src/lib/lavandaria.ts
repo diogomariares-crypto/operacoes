@@ -148,14 +148,36 @@ export async function fetchArtigos(): Promise<Artigo[]> {
   return (data ?? []) as Artigo[]
 }
 
+/**
+ * Todas as linhas destas faturas, **às páginas**.
+ *
+ * O Supabase corta cada pedido em 1000 linhas, sem erro nenhum. O Gravity
+ * passou as 1000 linhas no fim de 2026 e as faturas mais recentes deixaram de
+ * vir: abria-se uma fatura acabada de gravar e aparecia «Ainda não há peças»,
+ * com o €/quarto (que vem da vista) certo ao lado. Os ids também vão em lotes,
+ * para o endereço do pedido não crescer sem fim com o histórico.
+ */
+const PAGINA = 1000
+const LOTE_IDS = 100
+
 export async function fetchLinhas(faturaIds: string[]): Promise<Linha[]> {
-  if (!faturaIds.length) return []
-  const { data, error } = await supabase
-    .from('lav_linhas').select('*').in('fatura_id', faturaIds)
-  if (error) throw error
-  return (data ?? []).map(r => ({
-    ...r, quantidade: Number(r.quantidade), valor: Number(r.valor),
-  })) as Linha[]
+  const todas: Linha[] = []
+  for (let i = 0; i < faturaIds.length; i += LOTE_IDS) {
+    const lote = faturaIds.slice(i, i + LOTE_IDS)
+    for (let de = 0; ; de += PAGINA) {
+      const { data, error } = await supabase
+        .from('lav_linhas').select('*').in('fatura_id', lote)
+        .order('id')                       // ordem fixa, senão as páginas saltam ou repetem linhas
+        .range(de, de + PAGINA - 1)
+      if (error) throw error
+      const rs = data ?? []
+      for (const r of rs) {
+        todas.push({ ...r, quantidade: Number(r.quantidade), valor: Number(r.valor) } as Linha)
+      }
+      if (rs.length < PAGINA) break
+    }
+  }
+  return todas
 }
 
 export async function criarFatura(f: {

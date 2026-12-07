@@ -18,7 +18,29 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const tmp = mkdtempSync(join(tmpdir(), 'lav-'))
-writeFileSync(join(tmp, 'supabase.ts'), 'export const supabase = {}\n')
+// um Supabase falso so para o `lav_linhas`, que corta em 1000 linhas por
+// pedido como o verdadeiro — sem isso o teste das paginas nao provava nada
+writeFileSync(join(tmp, 'supabase.ts'), `
+const LIMITE = 1000
+export const pedidos = []
+export const supabase = {
+  from: () => {
+    let ids = null, de = 0, ate = Infinity
+    const b = {
+      select: () => b, order: () => b,
+      in: (_c, v) => { ids = v; return b },
+      range: (a, z) => { de = a; ate = z; return b },
+      then: (f) => {
+        pedidos.push({ ids: ids.length, de })
+        const todas = globalThis.__LINHAS.filter(l => ids.includes(l.fatura_id))
+        const fim = Math.min(ate + 1, de + LIMITE)
+        return Promise.resolve({ data: todas.slice(de, fim), error: null }).then(f)
+      },
+    }
+    return b
+  },
+}
+`)
 writeFileSync(join(tmp, 'format.ts'),
   'export const addDays = (s, n) => s\nexport const dmy = s => s\n'
   + 'export const money = v => String(v)\nexport const qty = v => String(v)\n')
@@ -115,6 +137,23 @@ ok('valor sem pecas conta na mesma',
 // e uma com pecas e valor zero tambem: ha peças que vao sem custo
 ok('pecas sem valor contam na mesma',
   L.linhasAGravar([linha('Acondicionamento', 7, 0)]).length, 1)
+
+/* ------------------------------------------- linhas para la das 1000 */
+// O Gravity tem perto de 2000 linhas. Sem paginas, as faturas mais recentes
+// ficavam de fora e abriam com «Ainda nao ha pecas nesta fatura».
+{
+  const faturas = Array.from({ length: 192 }, (_, i) => `f${String(i).padStart(3, '0')}`)
+  globalThis.__LINHAS = faturas.flatMap(f => Array.from({ length: 11 }, (_, j) => ({
+    id: `${f}-${j}`, fatura_id: f, artigo: `Peca ${j}`, quantidade: '2', valor: '1.5',
+  })))
+  const ls = await L.fetchLinhas(faturas)
+  ok('vem tudo, mesmo para la das 1000 linhas', ls.length, 192 * 11)
+  ok('a ultima fatura traz as suas pecas',
+    ls.filter(l => l.fatura_id === 'f191').length, 11)
+  ok('sem linhas repetidas', new Set(ls.map(l => l.id)).size, ls.length)
+  ok('os numeros chegam como numeros', typeof ls[0].quantidade, 'number')
+  ok('sem faturas, nenhum pedido', (await L.fetchLinhas([])).length, 0)
+}
 
 rmSync(tmp, { recursive: true, force: true })
 console.log(`\n${feitos} verificacoes, ${falhas} falha(s)`)

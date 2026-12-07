@@ -57,7 +57,7 @@ function builder(t) {
   const b = {
     select: () => b, eq: () => b, in: () => b, neq: () => b, is: () => b,
     gte: () => b, lte: () => b, lt: () => b, gt: () => b, or: () => b,
-    order: () => b, limit: () => b,
+    order: () => b, limit: () => b, range: () => b,
     maybeSingle: () => resposta(dados()), single: () => resposta(dados()),
     then: (f) => resposta(dados()).then(f),
     insert: () => b, update: () => b, upsert: () => b, delete: () => b,
