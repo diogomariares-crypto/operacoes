@@ -1,8 +1,7 @@
 -- Painel de F&B — o período acaba hoje, e não no registo mais recente.
 --
--- ===========================================================================
--- A CORRER NO SQL EDITOR (uma vez, tudo de seguida)
--- ===========================================================================
+-- Já aplicado a 14/12/2026 (migração `fb_dashboard_ate_hoje`). Fica aqui
+-- porque a função só existia no Supabase: quem lhe mexer parte deste texto.
 --
 -- O problema (14/12/2026): o painel do Gravity mostrava «dezembro · 1 a 17»
 -- quando só havia faturação até dia 13. Havia uma linha em `fb_billing` com

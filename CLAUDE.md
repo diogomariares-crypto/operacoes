@@ -169,8 +169,6 @@ isto corre mal.
   continua a dar as tabelas ao acesso `fb_checklist`.
 - `sql/sala-eventos.sql` — a limpeza no topo, por correr: ficaram um espaço
   `__teste__` e quatro reservas de teste no Gravity.
-- `sql/fb-dashboard-ate-hoje.sql` — por correr. Até lá, um registo de F&B com
-  data futura estica o período do painel (ex.: «1 a 17» com dados só até 13).
 - Fixar o runner do workflow em `ubuntu-24.04`.
 - O importador de horários nunca correu: `hor_dias` está vazio.
 - Facturas de Agosto duplicadas no Tokyo.
